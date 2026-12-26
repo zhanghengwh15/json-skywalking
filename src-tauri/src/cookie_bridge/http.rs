@@ -7,6 +7,7 @@ use axum::{
 };
 use tower_http::limit::RequestBodyLimitLayer;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::io;
 use std::net::SocketAddr;
 use tauri::Emitter;
@@ -75,6 +76,7 @@ pub fn create_router(state: AppState) -> Router {
         .route("/domains/:domain", get(get_domain_handler))
         .nest("/api/domains", domain_router)
         .nest("/api/task-branch-groups", tbg_router)
+        .route("/api/resource-menu/ai/draft", post(ai_draft_handler))
         .layer(RequestBodyLimitLayer::new(10 * 1024 * 1024)) // 10MB
         .layer(tower_http::cors::CorsLayer::permissive())
         .with_state(state)
@@ -92,6 +94,54 @@ fn create_domain_router() -> Router<AppState> {
 
 async fn health_handler() -> impl IntoResponse {
     "ok"
+}
+
+async fn ai_draft_handler(
+    State(state): State<AppState>,
+    Json(payload): Json<Value>,
+) -> impl IntoResponse {
+    let format = payload.get("format").and_then(Value::as_str);
+    let version = payload.get("version").and_then(Value::as_i64);
+    let resource_count = payload
+        .get("resources")
+        .and_then(Value::as_array)
+        .map(Vec::len)
+        .unwrap_or(0);
+    let connection_has_sensitive = payload
+        .get("connection")
+        .and_then(Value::as_object)
+        .map(|connection| {
+            connection.contains_key("token") || connection.contains_key("operateUserId")
+        })
+        .unwrap_or(false);
+    if format != Some("dev-tools-resource-requirement")
+        || version != Some(1)
+        || resource_count == 0
+        || payload.get("token").is_some()
+        || payload.get("operateUserId").is_some()
+        || connection_has_sensitive
+    {
+        return error_response(
+            StatusCode::BAD_REQUEST,
+            "需求包需要使用正确格式并包含资源，且不能携带 token 或 operateUserId。",
+        )
+        .into_response();
+    }
+
+    if let Err(error) = state.app_handle.emit("resource-menu:ai-draft", &payload) {
+        return error_response(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            &format!("无法通知桌面端：{}", error),
+        )
+        .into_response();
+    }
+
+    success_response(serde_json::json!({
+        "accepted": true,
+        "resourceCount": resource_count,
+        "message": "需求包已载入草稿，请在桌面端确认后提交。",
+    }))
+    .into_response()
 }
 
 async fn push_handler(

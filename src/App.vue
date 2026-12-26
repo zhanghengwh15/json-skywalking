@@ -20,6 +20,7 @@ const navItems: NavItem[] = [
   { path: '/basic-auth', name: 'Basic认证', icon: 'vpn_key' },
   { path: '/cookie-bridge', name: 'Cookie信息', icon: 'cookie' },
   { path: '/task-branch-group', name: '任务分支', icon: 'account_tree' },
+  { path: '/resource-menu', name: '资源菜单', icon: 'account_tree' },
   { path: '/timestamp-converter', name: '时间戳转换', icon: 'schedule' },
 ]
 

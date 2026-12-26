@@ -228,6 +228,19 @@ payload: "example.com"   // 被更新的域名字符串
 
 由 `task_branch_group` 模块挂载，详见 [`docs/task-branch-group-对接文档.md`](task-branch-group-对接文档.md)。
 
+### 2.4 资源菜单 AI 草稿（`/api/resource-menu/ai/draft`）
+
+资源菜单助手使用这个本机接口接收 AI 生成的需求包。服务只监听 `127.0.0.1:8765`，只检查需求包格式、版本和资源数组是否非空，然后通过 Tauri 事件 `resource-menu:ai-draft` 通知页面载入草稿。
+
+```http
+POST /api/resource-menu/ai/draft
+Content-Type: application/json
+```
+
+请求体使用 `format=dev-tools-resource-requirement`、`version=1` 的需求包。请求中不要加入目标平台令牌和 `operateUserId`。成功返回统一包装，`data.accepted` 为 `true`，`data.resourceCount` 为资源数量。页面载入后仍需人工确认，再调用目标平台资源接口提交。
+
+格式错误或资源数组为空返回 HTTP 400。事件通知失败返回 HTTP 500。需求包格式和父级引用规则见 [资源菜单助手 LLD](产品文档/资源菜单助手/design/lld/LLD-资源菜单助手.md)。
+
 ---
 
 ## 三、前端 Tauri Commands

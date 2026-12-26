@@ -47,6 +47,11 @@ const routes = [
     component: () => import('../views/TaskBranchGroup.vue')
   },
   {
+    path: '/resource-menu',
+    name: 'ResourceMenuAssistant',
+    component: () => import('../views/ResourceMenuAssistant.vue')
+  },
+  {
     path: '/timestamp-converter',
     name: 'TimestampConverter',
     component: () => import('../views/TimestampConverter.vue')
