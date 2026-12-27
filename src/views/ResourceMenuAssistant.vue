@@ -598,13 +598,13 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.resource-tool { height: 100%; overflow: auto; padding: 28px; display: flex; flex-direction: column; gap: 16px; }
+.resource-tool { min-height: 100%; height: auto; overflow: auto; padding: 28px; display: flex; flex-direction: column; gap: 16px; }
 .resource-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; }
 h1 { margin: 0 0 8px; font-size: 24px; letter-spacing: -0.02em; }
 .resource-header p, .panel-heading p { margin: 0; color: var(--text-muted); font-size: 12px; line-height: 1.6; }
 .resource-badge { display: inline-flex; align-items: center; gap: 7px; padding: 8px 12px; border-radius: 18px; border: 1px solid rgba(214,186,255,.2); color: var(--accent-primary); background: rgba(214,186,255,.08); font-size: 12px; white-space: nowrap; }
 .resource-badge .material-icons { font-size: 16px; }
-.resource-panel { background: var(--bg-secondary); border: 1px solid var(--border-default); border-radius: 12px; overflow: hidden; }
+.resource-panel { flex-shrink: 0; background: var(--bg-secondary); border: 1px solid var(--border-default); border-radius: 12px; overflow: hidden; }
 .panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 15px 18px; border-bottom: 1px solid var(--border-subtle); }
 .panel-heading.compact { padding: 14px 16px; }
 .heading-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 7px; }
@@ -643,7 +643,7 @@ input:focus, select:focus, textarea:focus { border-color: rgba(214,186,255,.6); 
 .resource-message ul { margin: 5px 0 0; padding-left: 18px; }
 .resource-error { border: 1px solid rgba(255,180,171,.25); background: rgba(255,180,171,.06); color: #ffb4ab; }
 .resource-success { border: 1px solid rgba(178,236,193,.22); background: rgba(178,236,193,.06); color: #b2ecc1; }
-.resource-layout { display: grid; grid-template-columns: minmax(300px, .9fr) minmax(480px, 1.35fr); gap: 16px; align-items: start; min-height: 470px; }
+.resource-layout { flex-shrink: 0; display: grid; grid-template-columns: minmax(300px, .9fr) minmax(480px, 1.35fr); gap: 16px; align-items: start; min-height: 470px; }
 .tree-panel, .editor-panel { min-height: 470px; }
 .search-field { padding: 14px 16px 4px; }
 .tree-list { padding: 8px 10px 16px; max-height: 520px; overflow: auto; }
