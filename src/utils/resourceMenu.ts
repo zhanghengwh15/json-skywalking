@@ -83,6 +83,7 @@ export interface RequirementPackage {
 }
 
 export const AI_DRAFT_ENDPOINT = 'http://127.0.0.1:8765/api/resource-menu/ai/draft'
+export const DEFAULT_RESOURCE_API_BASE = 'http://192.168.100.32:8075/'
 
 export interface AddResourcePayload {
   app: string

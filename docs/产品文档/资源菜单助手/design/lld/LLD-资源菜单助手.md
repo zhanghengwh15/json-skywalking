@@ -48,7 +48,7 @@ related-code:
   "name": "生产任务管理",
   "description": "菜单和操作集合",
   "connection": {
-    "baseUrl": "http://192.168.100.6:30010/",
+    "baseUrl": "http://192.168.100.32:8075/",
     "appType": 600,
     "appKey": "",
     "version": "string01"
