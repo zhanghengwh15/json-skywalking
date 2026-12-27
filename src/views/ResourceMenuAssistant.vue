@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { listen } from '@tauri-apps/api/event'
 import {
   AI_DRAFT_ENDPOINT,
+  DEFAULT_ADMIN_WEB_URL,
   DEFAULT_RESOURCE_API_BASE,
   addResources,
   buildAiDraftRequest,
@@ -430,11 +431,11 @@ onUnmounted(() => {
 
     <section class="resource-panel connection-panel">
       <div class="panel-heading">
-        <div><h2><span class="material-icons">link</span>连接配置</h2><p>令牌只保留在当前页面内存，导出的需求包不包含令牌和操作人 ID。</p></div>
+        <div><h2><span class="material-icons">link</span>连接配置</h2><p>管理平台入口为 <a :href="DEFAULT_ADMIN_WEB_URL" target="_blank" rel="noreferrer">192.168.100.32:8075</a>，资源 API 默认使用开发后端地址。令牌只保留在当前页面内存，导出的需求包不包含令牌和操作人 ID。</p></div>
         <button class="btn btn-primary" :disabled="busy" @click="readTree"><span class="material-icons">refresh</span>{{ loading === 'tree' ? '读取中…' : '读取资源树' }}</button>
       </div>
       <div class="connection-grid">
-        <label class="field field-wide">API 基础地址<input v-model="connection.baseUrl" type="url" placeholder="http://192.168.100.32:8075/" autocomplete="off" /></label>
+        <label class="field field-wide">API 基础地址<input v-model="connection.baseUrl" type="url" placeholder="http://192.168.100.6:30010/" autocomplete="off" /></label>
         <label class="field field-wide">访问令牌<input v-model="connection.token" type="password" placeholder="粘贴当前登录令牌" autocomplete="off" /></label>
         <label class="field">操作人 ID<input v-model="connection.operateUserId" inputmode="numeric" placeholder="例如 10001" autocomplete="off" /></label>
         <label class="field">平台类型<select v-model.number="connection.appType"><option v-for="option in platformTypeOptions" :key="option.value" :value="option.value">{{ option.value }} · {{ option.label }}</option></select></label>
