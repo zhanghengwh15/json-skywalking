@@ -35,6 +35,8 @@ related-code:
 - `activeType` 为 `menu` 或 `operation`。两个表单分别维护菜单和操作字段。
 - `loading` 区分读取和提交请求。请求在途时锁定重复操作。
 - `preview` 保存不含敏感字段的需求包摘要。
+- `authUsername`、`authPassword` 和 `rememberCredentials` 管理开发环境登录。账号密码只在登录区使用，不进入需求包。
+- `authSession` 只保留当前会话的访问令牌、刷新令牌和操作人 ID。
 
 ## 主要交互
 
@@ -47,6 +49,7 @@ related-code:
 7. 提交时按菜单层级分批调用 `resource/batchAdd`。每批返回的 ID 写入临时 ID 映射，所有菜单完成后再提交操作。
 8. AI 接口事件 `resource-menu:ai-draft` 到达后复用同一套解析和载入逻辑。载入只改变草稿，不自动调用目标平台接口。
 9. 复制 AI 接口约定时只复制地址、请求格式和示例，不复制令牌或操作人 ID。
+10. 登录区支持一次填写账号密码并保存。页面启动读取本机保存内容后自动登录，每 14 分钟刷新一次令牌。登录失败时允许手动填写访问令牌和操作人 ID作为回退。
 
 ## 接口消费
 
@@ -56,6 +59,13 @@ related-code:
 | --- | --- | --- |
 | 读取资源树 | POST | `/resource/appType/tree` |
 | 批量新增资源 | POST | `/resource/batchAdd` |
+
+开发环境登录由 `src/utils/resourceAuth.ts` 处理。
+
+| 用途 | 方法 | 路径 |
+| --- | --- | --- |
+| 账号登录 | POST | `/biz/user/account/login` |
+| 令牌刷新 | POST | `/biz/user/token/refresh` |
 
 本机 AI 草稿接口由 Tauri 的 Cookie Bridge 服务提供。
 
@@ -71,7 +81,7 @@ AI 接口成功后通过 `resource-menu:ai-draft` 事件通知页面。浏览器
 
 ## 安全与边界
 
-访问令牌不进入需求包、AI 请求、预览、剪贴板或日志。本机 AI 接口只监听既有 `127.0.0.1:8765` 服务，不扩大网络暴露范围。AI 只能载入草稿，最终写入需要页面按钮确认。
+访问令牌不进入需求包、AI 请求、预览、剪贴板或日志。账号密码只在本机应用数据中保存，提供清除入口。本机 AI 接口只监听既有 `127.0.0.1:8765` 服务，不扩大网络暴露范围。AI 只能载入草稿，最终写入需要页面按钮确认。
 
 ## 验证
 

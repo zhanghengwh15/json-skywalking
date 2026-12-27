@@ -2,6 +2,14 @@
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { listen } from '@tauri-apps/api/event'
 import {
+  clearResourceCredentials,
+  loadResourceCredentials,
+  loginResourceUser,
+  refreshResourceToken,
+  saveResourceCredentials,
+} from '../utils/resourceAuth'
+import type { ResourceAuthSession } from '../utils/resourceAuth'
+import {
   AI_DRAFT_ENDPOINT,
   DEFAULT_ADMIN_WEB_URL,
   DEFAULT_RESOURCE_API_BASE,
@@ -36,6 +44,11 @@ const connection = reactive<ResourceConnection>({
 })
 const requirementName = ref('')
 const requirementDescription = ref('')
+const authUsername = ref('ceshi001')
+const authPassword = ref('')
+const rememberCredentials = ref(true)
+const authStatus = ref<'idle' | 'authenticated' | 'failed'>('idle')
+const authSession = ref<ResourceAuthSession | null>(null)
 const menuForm = reactive<MenuDraft>({
   parentId: 0,
   resourcesCode: '',
@@ -61,7 +74,7 @@ const activeType = ref<'menu' | 'operation'>('menu')
 const resourceTree = ref<ResourceNode[]>([])
 const draftItems = ref<RequirementDraft[]>([])
 const treeQuery = ref('')
-const loading = ref<'idle' | 'tree' | 'submit'>('idle')
+const loading = ref<'idle' | 'auth' | 'tree' | 'submit'>('idle')
 const treeLoaded = ref(false)
 const error = ref('')
 const notice = ref('')
@@ -69,6 +82,7 @@ const formErrors = ref<string[]>([])
 const preview = ref('')
 const importInput = ref<HTMLInputElement | null>(null)
 let unlistenAiDraft: (() => void) | null = null
+let refreshTimer: ReturnType<typeof setInterval> | null = null
 
 const parentMenus = computed(() => flattenMenus(resourceTree.value))
 const resourceRows = computed(() => {
@@ -91,6 +105,12 @@ const operationParentOptions = computed(() => [...existingParentOptions.value, .
 const hasMenus = computed(() => operationParentOptions.value.length > 0)
 const busy = computed(() => loading.value !== 'idle')
 const draftCountLabel = computed(() => `${draftItems.value.length} 条资源`)
+const authStatusLabel = computed(() => {
+  if (loading.value === 'auth') return '登录中…'
+  if (authStatus.value === 'authenticated') return '已登录，令牌会自动刷新'
+  if (authStatus.value === 'failed') return '登录失败，请检查账号密码'
+  return '首次填写后可记住账号并自动登录'
+})
 
 function messageFrom(cause: unknown): string {
   return cause instanceof Error ? cause.message : '请求失败，请检查网络和接口配置。'
@@ -142,11 +162,71 @@ function setActiveType(type: 'menu' | 'operation'): void {
   if (type === 'operation' && !operationParentRef.value) resetOperationForm()
 }
 
+async function loginWithCredentials(showNotice = true): Promise<boolean> {
+  error.value = ''
+  formErrors.value = []
+  loading.value = 'auth'
+  try {
+    const session = await loginResourceUser(connection.baseUrl, {
+      username: authUsername.value,
+      password: authPassword.value,
+    })
+    connection.token = session.token
+    connection.operateUserId = session.operateUserId
+    authSession.value = session
+    authStatus.value = 'authenticated'
+    if (rememberCredentials.value) {
+      await saveResourceCredentials({ username: authUsername.value, password: authPassword.value })
+    } else {
+      await clearResourceCredentials()
+    }
+    if (showNotice) notice.value = '开发环境登录成功，已取得访问令牌。'
+    return true
+  } catch (cause: unknown) {
+    authStatus.value = 'failed'
+    error.value = messageFrom(cause)
+    return false
+  } finally {
+    loading.value = 'idle'
+  }
+}
+
+async function ensureAuthenticated(): Promise<boolean> {
+  if (connection.token.trim() && /^\d+$/.test(connection.operateUserId.trim())) {
+    authStatus.value = 'authenticated'
+    return true
+  }
+  if (!authUsername.value.trim() || !authPassword.value) return false
+  return loginWithCredentials(false)
+}
+
+async function refreshLoginToken(): Promise<void> {
+  if (!authSession.value || !connection.token.trim()) return
+  try {
+    authSession.value = await refreshResourceToken(connection.baseUrl, authSession.value)
+    connection.token = authSession.value.token
+    authStatus.value = 'authenticated'
+  } catch {
+    if (authUsername.value.trim() && authPassword.value) await loginWithCredentials(false)
+  }
+}
+
+async function clearSavedLogin(): Promise<void> {
+  await clearResourceCredentials()
+  authPassword.value = ''
+  connection.token = ''
+  connection.operateUserId = ''
+  authSession.value = null
+  authStatus.value = 'idle'
+  notice.value = '已清除本机保存的开发环境账号。'
+}
+
 async function readTree(): Promise<void> {
   error.value = ''
   notice.value = ''
   formErrors.value = []
-  const connectionErrors = validateConnection(connection)
+  const authenticated = await ensureAuthenticated()
+  const connectionErrors = authenticated ? validateConnection(connection) : ['请先登录开发环境，或填写访问令牌和操作人 ID。']
   if (connectionErrors.length) {
     formErrors.value = connectionErrors
     return
@@ -332,7 +412,8 @@ function resolveParentId(parentRef: string, resolved: Map<string, number>): numb
 async function submitRequirement(): Promise<void> {
   error.value = ''
   notice.value = ''
-  formErrors.value = validatePackage()
+  const authenticated = await ensureAuthenticated()
+  formErrors.value = authenticated ? validatePackage() : ['请先登录开发环境，或填写访问令牌和操作人 ID。']
   if (formErrors.value.length) return
   loading.value = 'submit'
   const resolved = new Map<string, number>()
@@ -411,11 +492,21 @@ onMounted(async () => {
   } catch {
     // 浏览器预览环境没有 Tauri 事件总线，文件导入仍可用。
   }
+  const savedCredentials = await loadResourceCredentials()
+  if (savedCredentials) {
+    authUsername.value = savedCredentials.username
+    authPassword.value = savedCredentials.password
+    rememberCredentials.value = true
+    await loginWithCredentials(false)
+  }
+  refreshTimer = setInterval(() => { void refreshLoginToken() }, 14 * 60 * 1000)
 })
 
 onUnmounted(() => {
   unlistenAiDraft?.()
   unlistenAiDraft = null
+  if (refreshTimer) clearInterval(refreshTimer)
+  refreshTimer = null
 })
 </script>
 
@@ -432,15 +523,22 @@ onUnmounted(() => {
     <section class="resource-panel connection-panel">
       <div class="panel-heading">
         <div><h2><span class="material-icons">link</span>连接配置</h2><p>管理平台入口为 <a :href="DEFAULT_ADMIN_WEB_URL" target="_blank" rel="noreferrer">192.168.100.32:8075</a>，资源 API 默认使用开发后端地址。令牌只保留在当前页面内存，导出的需求包不包含令牌和操作人 ID。</p></div>
-        <button class="btn btn-primary" :disabled="busy" @click="readTree"><span class="material-icons">refresh</span>{{ loading === 'tree' ? '读取中…' : '读取资源树' }}</button>
+        <button class="btn btn-primary" :disabled="busy" @click="readTree"><span class="material-icons">refresh</span>{{ loading === 'auth' ? '登录中…' : loading === 'tree' ? '读取中…' : '读取资源树' }}</button>
       </div>
       <div class="connection-grid">
         <label class="field field-wide">API 基础地址<input v-model="connection.baseUrl" type="url" placeholder="http://192.168.100.6:30010/" autocomplete="off" /></label>
-        <label class="field field-wide">访问令牌<input v-model="connection.token" type="password" placeholder="粘贴当前登录令牌" autocomplete="off" /></label>
+        <label class="field">开发环境账号<input v-model="authUsername" type="text" placeholder="例如 ceshi001" autocomplete="username" /></label>
+        <label class="field">开发环境密码<input v-model="authPassword" type="password" placeholder="首次填写后自动保存" autocomplete="current-password" /></label>
+        <label class="field field-wide">访问令牌（自动登录后生成）<input v-model="connection.token" type="password" placeholder="也可以手动填写令牌" autocomplete="off" /></label>
         <label class="field">操作人 ID<input v-model="connection.operateUserId" inputmode="numeric" placeholder="例如 10001" autocomplete="off" /></label>
         <label class="field">平台类型<select v-model.number="connection.appType"><option v-for="option in platformTypeOptions" :key="option.value" :value="option.value">{{ option.value }} · {{ option.label }}</option></select></label>
         <label class="field">应用 key<input v-model="connection.appKey" placeholder="没有则留空" autocomplete="off" /></label>
         <label class="field">版本<input v-model="connection.version" placeholder="string01" autocomplete="off" /></label>
+      </div>
+      <div class="auth-toolbar">
+        <label class="remember-login"><input v-model="rememberCredentials" type="checkbox" />记住账号密码并自动登录</label>
+        <span class="auth-status" :class="`auth-${authStatus}`">{{ authStatusLabel }}</span>
+        <div class="auth-actions"><button class="btn btn-primary" :disabled="busy" @click="loginWithCredentials()"><span class="material-icons">login</span>{{ loading === 'auth' ? '登录中…' : '登录开发环境' }}</button><button class="btn btn-ghost" :disabled="busy" @click="clearSavedLogin">清除保存账号</button></div>
       </div>
     </section>
 
@@ -516,6 +614,13 @@ h2 .material-icons { color: var(--accent-primary); font-size: 19px; }
 .connection-panel { padding-bottom: 16px; }
 .connection-grid, .requirement-meta { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; padding: 16px 18px 0; }
 .requirement-meta { grid-template-columns: 1fr 2fr; padding: 16px 18px; }
+.auth-toolbar { display: flex; align-items: center; gap: 12px; margin: 14px 18px 0; padding: 10px 12px; border: 1px solid var(--border-subtle); border-radius: 8px; background: rgba(255,255,255,.025); }
+.remember-login { display: inline-flex; align-items: center; gap: 7px; color: var(--text-secondary); font-size: 11px; white-space: nowrap; }
+.remember-login input { width: 14px; height: 14px; accent-color: var(--accent-primary); }
+.auth-status { color: var(--text-muted); font-size: 11px; }
+.auth-authenticated { color: #b2ecc1; }
+.auth-failed { color: #ffb4ab; }
+.auth-actions { display: flex; gap: 7px; margin-left: auto; }
 .ai-bridge { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 18px 16px; padding: 10px 12px; border: 1px solid rgba(173,198,255,.18); border-radius: 8px; background: rgba(173,198,255,.05); }
 .ai-bridge strong { display: flex; align-items: center; gap: 6px; color: var(--text-primary); font-size: 12px; }
 .ai-bridge strong .material-icons { color: var(--accent-secondary); font-size: 17px; }
@@ -578,5 +683,5 @@ input:focus, select:focus, textarea:focus { border-color: rgba(214,186,255,.6); 
 .preview-box pre { margin: 0; padding: 12px; max-height: 230px; overflow: auto; color: #c9deb4; font: 11px/1.7 'SFMono-Regular', Consolas, monospace; white-space: pre-wrap; }
 .resource-footnote { margin: 0; color: var(--text-muted); font-size: 11px; line-height: 1.6; }
 @media (max-width: 1100px) { .connection-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .resource-layout { grid-template-columns: 1fr; } .tree-panel, .editor-panel { min-height: 0; } }
-@media (max-width: 680px) { .resource-tool { padding: 18px; } .resource-header, .panel-heading { align-items: flex-start; flex-direction: column; } .heading-actions { justify-content: flex-start; } .connection-grid, .requirement-meta, .form-grid { grid-template-columns: 1fr; } .field-wide { grid-column: span 1; } .form-footer, .submit-bar { align-items: flex-start; flex-direction: column; } .draft-main { grid-template-columns: 42px minmax(100px, 1fr); } .draft-main code { grid-column: 2; } }
+@media (max-width: 680px) { .resource-tool { padding: 18px; } .resource-header, .panel-heading { align-items: flex-start; flex-direction: column; } .heading-actions { justify-content: flex-start; } .connection-grid, .requirement-meta, .form-grid { grid-template-columns: 1fr; } .field-wide { grid-column: span 1; } .auth-toolbar { align-items: flex-start; flex-direction: column; } .auth-actions { margin-left: 0; } .form-footer, .submit-bar { align-items: flex-start; flex-direction: column; } .draft-main { grid-template-columns: 42px minmax(100px, 1fr); } .draft-main code { grid-column: 2; } }
 </style>

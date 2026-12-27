@@ -79,6 +79,14 @@ related-code:
 
 AI 请求禁止携带 `token` 和 `operateUserId`。这两个字段不属于需求包格式，页面使用者在连接区补充。AI 接口只载入草稿，不调用目标平台接口，最终提交由页面按钮触发。
 
+## 开发环境账号登录
+
+页面调用 `POST /biz/user/account/login` 完成开发环境登录。用户名和密码使用目标前端相同的 RSA 公钥加密后发送，登录请求体包含 `app`、`appKey`、`version`、`loginName` 和 `pwd`。成功响应返回 `token`、`refreshToken`、`userId` 和 `openUserId`，页面使用 `token` 和 `userId` 访问资源接口。
+
+令牌刷新调用 `POST /biz/user/token/refresh`，请求包含 `app`、`appKey`、`version`、`operateUserId`、`token` 和 `refreshToken`。页面每 14 分钟刷新一次，失败时使用已保存账号重新登录。
+
+勾选记住账号后，账号密码保存在 Tauri Store 的本机应用数据文件中，页面启动读取并自动登录。当前 Store 文件没有接入系统钥匙串加密，用户可以点击“清除保存账号”删除凭据。账号密码不进入需求包、AI 请求、日志或 Git。
+
 ## 提交算法
 
 1. 校验连接和全部资源字段，检查临时 ID 重复以及父级引用。
@@ -101,6 +109,7 @@ AI 请求禁止携带 `token` 和 `operateUserId`。这两个字段不属于需�
 ## 受影响文件
 
 - `src/utils/resourceMenu.ts` 增加需求包、AI 请求构造和批量新增模型。
+- `src/utils/resourceAuth.ts` 增加 RSA 登录、令牌刷新和本机凭据存储。
 - `src/views/ResourceMenuAssistant.vue` 增加需求清单、导入导出、批量提交和 AI 事件监听。
 - `src-tauri/src/cookie_bridge/http.rs` 增加本机 AI 草稿接收接口。
 - `src/router/index.ts` 和 `src/App.vue` 增加页面入口。
